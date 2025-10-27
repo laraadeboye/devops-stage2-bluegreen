@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+    depends_on:
+      - app_blue
+      - app_green
+    command: >
+      /bin/sh -c "
+      if [ \"$$ACTIVE_POOL\" = \"blue\" ]; then
+        export BLUE_ROLE=\"\" && export GREEN_ROLE=\"backup\";
+      else
+        export BLUE_ROLE=\"backup\" && export GREEN_ROLE=\"\";
+      fi &&
+      envsubst '\$$BLUE_ROLE \$$GREEN_ROLE' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf &&
+      cat /etc/nginx/nginx.conf &&
+      nginx -g 'daemon off;'"      
+    environment:
+      - ACTIVE_POOL=${ACTIVE_POOL}
+
+  app_blue:
+    image: ${BLUE_IMAGE}
+    ports:
+      - "8081:3000"
+    environment:
+      - APP_POOL=blue
+      - RELEASE_ID=${RELEASE_ID_BLUE}
+      - PORT=${PORT:-3000}
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+
+  app_green:
+    image: ${GREEN_IMAGE}
+    ports:
+      - "8082:3000"
+    environment:
+      - APP_POOL=green
+      - RELEASE_ID=${RELEASE_ID_GREEN}
+      - PORT=${PORT:-3000}
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
